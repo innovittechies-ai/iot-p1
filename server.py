@@ -1,5 +1,6 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import datetime
+import threading
 import io
 import os
 from urllib.parse import quote
@@ -66,6 +67,14 @@ def ensure_bucket():
         print(f"Could not create bucket: {r.status_code} {r.text[:200]}", flush=True)
 
 
+def background_upload(wav_bytes, n):
+    try:
+        name = upload_audio(wav_bytes)
+        print("Saved", name, n, "bytes to Supabase Storage", flush=True)
+    except (requests.RequestException, RuntimeError) as exc:
+        print(f"Audio upload failed: {exc}", flush=True)
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         # Health check: open the URL in a browser to see this
@@ -90,15 +99,13 @@ class Handler(BaseHTTPRequestHandler):
                 w.setsampwidth(2)
                 w.setframerate(16000)
                 w.writeframes(data)
-            name = upload_audio(audio_buffer.getvalue())
         except (KeyError, TypeError, ValueError):
             self.send_error(400, "Invalid Content-Length")
             return
-        except (requests.RequestException, RuntimeError) as exc:
-            print(f"Audio upload failed: {exc}", flush=True)
-            self.send_error(502, "Audio storage upload failed")
-            return
-        print("Saved", name, n, "bytes to Supabase Storage", flush=True)
+        # Reply to the ESP32 right away; upload to Supabase in the background
+        threading.Thread(
+            target=background_upload, args=(audio_buffer.getvalue(), n), daemon=True
+        ).start()
         self.send_response(200)
         self.send_header("Content-Length", "2")
         self.end_headers()
@@ -123,4 +130,3 @@ if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
     print(f"Server running on port {port}...", flush=True)
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
-    #redeploy !!
