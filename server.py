@@ -1,4 +1,4 @@
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import datetime
 import io
 import os
@@ -9,8 +9,11 @@ import wave
 import requests
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
-SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get(
-    "SUPABASE_SERVICE_ROLE_KEY", ""
+# Accepts whichever name you used in Render
+SUPABASE_SECRET_KEY = (
+    os.environ.get("SUPABASE_KEY")
+    or os.environ.get("SUPABASE_SECRET_KEY")
+    or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 )
 SUPABASE_BUCKET = os.environ.get("SUPABASE_BUCKET", "audio")
 
@@ -31,11 +34,50 @@ def upload_audio(audio_data):
         timeout=30,
     )
     if not response.ok:
-        raise RuntimeError(f"Supabase upload failed with status {response.status_code}")
+        raise RuntimeError(
+            f"Supabase upload failed with status {response.status_code}: {response.text[:200]}"
+        )
     return object_name
 
 
+def ensure_bucket():
+    """Create the private bucket if it doesn't exist yet."""
+    headers = {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
+    }
+    r = requests.get(
+        f"{SUPABASE_URL}/storage/v1/bucket/{quote(SUPABASE_BUCKET, safe='')}",
+        headers=headers,
+        timeout=15,
+    )
+    if r.ok:
+        print(f"Bucket '{SUPABASE_BUCKET}' found", flush=True)
+        return
+    r = requests.post(
+        f"{SUPABASE_URL}/storage/v1/bucket",
+        headers=headers,
+        json={"id": SUPABASE_BUCKET, "name": SUPABASE_BUCKET, "public": False},
+        timeout=15,
+    )
+    if r.ok:
+        print(f"Bucket '{SUPABASE_BUCKET}' created", flush=True)
+    else:
+        print(f"Could not create bucket: {r.status_code} {r.text[:200]}", flush=True)
+
+
 class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        # Health check: open the URL in a browser to see this
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"Server is running")
+
+    def do_HEAD(self):
+        self.send_response(200)
+        self.end_headers()
+
     def do_POST(self):
         try:
             n = int(self.headers["Content-Length"])
@@ -49,29 +91,36 @@ class Handler(BaseHTTPRequestHandler):
                 w.setframerate(16000)
                 w.writeframes(data)
             name = upload_audio(audio_buffer.getvalue())
-        except (KeyError, ValueError):
+        except (KeyError, TypeError, ValueError):
             self.send_error(400, "Invalid Content-Length")
             return
         except (requests.RequestException, RuntimeError) as exc:
-            print(f"Audio upload failed: {exc}")
+            print(f"Audio upload failed: {exc}", flush=True)
             self.send_error(502, "Audio storage upload failed")
             return
-        print("Saved", name, n, "bytes to Supabase Storage")
+        print("Saved", name, n, "bytes to Supabase Storage", flush=True)
         self.send_response(200)
+        self.send_header("Content-Length", "2")
         self.end_headers()
         self.wfile.write(b"OK")
+
 
 if __name__ == "__main__":
     missing = [
         name
         for name, value in (
             ("SUPABASE_URL", SUPABASE_URL),
-            ("SUPABASE_SECRET_KEY", SUPABASE_SECRET_KEY),
+            ("SUPABASE_KEY", SUPABASE_SECRET_KEY),
         )
         if not value
     ]
     if missing:
         raise RuntimeError(f"Missing required environment variables: {', '.join(missing)}")
+    try:
+        ensure_bucket()
+    except requests.RequestException as exc:
+        print(f"Bucket check failed: {exc}", flush=True)
     port = int(os.environ.get("PORT", "8000"))
-    print(f"Server running on port {port}...")
-    HTTPServer(("0.0.0.0", port), Handler).serve_forever()
+    print(f"Server running on port {port}...", flush=True)
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+    #redeploy !!
