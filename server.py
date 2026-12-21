@@ -1,5 +1,7 @@
 from http.server import BaseHTTPRequestHandler, HTTPServer
-import wave, datetime
+import datetime
+import os
+import wave
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
@@ -16,5 +18,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"OK")
 
-print("Server running on port 8000...")
-HTTPServer(('0.0.0.0', 8000), Handler).serve_forever()
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "8000"))
+    print(f"Server running on port {port}...")
+    HTTPServer(("0.0.0.0", port), Handler).serve_forever()
