@@ -1,6 +1,7 @@
 """
 ESP32 devices -> Supabase
   POST /upload  raw audio (16 kHz, 16-bit, mono PCM) -> WAV in Storage bucket "audio"
+  POST /image   one JPEG frame (ESP32-CAM, ~1 per 5 s)  -> JPEG in Storage bucket "images"
   POST /gps     JSON GPS reading (alias: /api/data)                     -> row in table "gps_data"
                 (create the table with supabase_gps.sql)
 
@@ -9,11 +10,12 @@ Render environment variables:
   SUPABASE_SECRET_KEY  (SUPABASE_KEY also works)
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlparse
 import datetime
 import io
 import json
 import os
+import re
 import threading
 import uuid
 import wave
@@ -30,6 +32,8 @@ SUPABASE_KEY = (
 )
 BUCKET = os.environ.get("SUPABASE_BUCKET", "audio")
 GPS_TABLE = "gps_data"
+IMAGE_BUCKET = "images"
+MAX_IMAGE_BYTES = 5 * 1024 * 1024   # reject anything bigger than 5 MB
 RATE = 16000
 GPS_FIELDS = ("device_id", "latitude", "longitude", "altitude", "speed",
               "heading", "satellites", "hdop", "fix", "recorded_at")
@@ -39,16 +43,17 @@ def headers():
     return {"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"}
 
 
-def ensure_bucket():
-    r = requests.get(f"{SUPABASE_URL}/storage/v1/bucket/{quote(BUCKET, safe='')}",
+def ensure_bucket(bucket=None):
+    bucket = bucket or BUCKET
+    r = requests.get(f"{SUPABASE_URL}/storage/v1/bucket/{quote(bucket, safe='')}",
                      headers=headers(), timeout=15)
     if r.ok:
-        print(f"Bucket '{BUCKET}' found", flush=True)
+        print(f"Bucket '{bucket}' found", flush=True)
         return
     r = requests.post(f"{SUPABASE_URL}/storage/v1/bucket", headers=headers(),
-                      json={"id": BUCKET, "name": BUCKET, "public": False}, timeout=15)
-    print(f"Bucket '{BUCKET}' created" if r.ok
-          else f"Could not create bucket: {r.status_code} {r.text[:200]}", flush=True)
+                      json={"id": bucket, "name": bucket, "public": False}, timeout=15)
+    print(f"Bucket '{bucket}' created" if r.ok
+          else f"Could not create bucket '{bucket}': {r.status_code} {r.text[:200]}", flush=True)
 
 
 def to_wav(pcm):
@@ -71,6 +76,18 @@ def upload(pcm, name):
               else f"Upload failed: {r.status_code} {r.text[:200]}", flush=True)
     except requests.RequestException as exc:
         print(f"Upload failed: {exc}", flush=True)
+
+
+def save_image(jpeg, name):
+    try:
+        r = requests.post(
+            f"{SUPABASE_URL}/storage/v1/object/{quote(IMAGE_BUCKET, safe='')}/{quote(name, safe='')}",
+            headers={**headers(), "Content-Type": "image/jpeg"},
+            data=jpeg, timeout=30)
+        print(f"Saved image {name} ({len(jpeg)} bytes)" if r.ok
+              else f"Image upload failed: {r.status_code} {r.text[:200]}", flush=True)
+    except requests.RequestException as exc:
+        print(f"Image upload failed: {exc}", flush=True)
 
 
 def parse_gps(raw):
@@ -135,14 +152,32 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0].rstrip("/")
         if path == "/api/data":      # path the GPS firmware already uses
             path = "/gps"
-        if path not in ("/upload", "/gps"):
+        if path not in ("/upload", "/gps", "/image"):
             print(f"Unknown route: POST {self.path}", flush=True)
-            self.reply(404, "Use POST /upload (audio) or POST /gps (GPS JSON)")
+            self.reply(404, "Use POST /upload (audio), /gps (GPS JSON) or /image (JPEG)")
             return
         try:
-            body = self.rfile.read(int(self.headers["Content-Length"]))
+            length = int(self.headers["Content-Length"])
         except (KeyError, TypeError, ValueError):
             self.reply(400, "Missing Content-Length")
+            return
+        if path == "/image" and length > MAX_IMAGE_BYTES:
+            self.reply(413, "Image too large")
+            return
+        body = self.rfile.read(length)
+        if path == "/image":
+            if len(body) < 4 or body[:2] != b"\xff\xd8":
+                print(f"Image rejected: not a JPEG ({len(body)} bytes)", flush=True)
+                self.reply(400, "Body must be a JPEG image")
+                return
+            # optional device name: X-Device-Id header or ?device= query, default "cam"
+            qs = parse_qs(urlparse(self.path).query)
+            dev = self.headers.get("X-Device-Id") or (qs.get("device") or ["cam"])[0]
+            dev = re.sub(r"[^A-Za-z0-9_-]", "", dev)[:32] or "cam"
+            ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            name = f"frame_{dev}_{ts}_{uuid.uuid4().hex[:6]}.jpg"
+            threading.Thread(target=save_image, args=(body, name), daemon=True).start()
+            self.reply(200, "OK")
             return
         if path == "/gps":
             try:
@@ -165,10 +200,11 @@ if __name__ == "__main__":
     missing = [n for n, v in (("SUPABASE_URL", SUPABASE_URL), ("SUPABASE_SECRET_KEY", SUPABASE_KEY)) if not v]
     if missing:
         raise RuntimeError(f"Missing environment variables: {', '.join(missing)}")
-    try:
-        ensure_bucket()
-    except requests.RequestException as exc:
-        print(f"Bucket check failed: {exc}", flush=True)
+    for b in (BUCKET, IMAGE_BUCKET):
+        try:
+            ensure_bucket(b)
+        except requests.RequestException as exc:
+            print(f"Bucket check failed for '{b}': {exc}", flush=True)
     port = int(os.environ.get("PORT", "8000"))
-    print(f"Device server (audio + GPS) running on port {port}...", flush=True)
+    print(f"Device server (audio + GPS + camera) running on port {port}...", flush=True)
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

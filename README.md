@@ -24,3 +24,16 @@ Run `supabase_gps.sql` once in the Supabase SQL editor to create the `gps_data` 
 Test: `curl -X POST localhost:8000/gps -d '{"latitude":28.61,"longitude":77.20}'`
 
 The web UI has a sidebar with **Recordings** and **GPS Data** tabs.
+
+## Camera (ESP32-CAM) API
+
+`POST /image` — one JPEG frame per request, sent about every 5 seconds.
+
+- Body: the raw JPEG bytes (as returned by `esp_camera_fb_get()`), starting with `FF D8`. Max 5 MB.
+- Headers: `Content-Type: image/jpeg`, `Content-Length` (required; chunked uploads are not supported).
+  Optional `X-Device-Id: cam-1` (or `?device=cam-1`) — letters, digits, `_`, `-`; defaults to `cam`.
+- Responses: `200 OK` (saved in the background), `400` not a JPEG / no Content-Length, `413` too large.
+- Stored in the private Supabase bucket `images` (auto-created on server start) as
+  `frame_<device>_<UTC timestamp>_<id>.jpg`.
+
+Test: `curl -X POST https://<server>/image -H "Content-Type: image/jpeg" -H "X-Device-Id: cam-1" --data-binary @photo.jpg`
