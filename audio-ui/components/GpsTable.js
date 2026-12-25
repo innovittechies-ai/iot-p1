@@ -8,16 +8,29 @@ export default function GpsTable() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
 
-  function load() {
-    setLoading(true);
-    setError("");
-    fetch("/api/gps")
+  const [live, setLive] = useState(true);
+  const [updated, setUpdated] = useState(null);
+
+  // silent=true: background poll, no spinner, keeps old rows on a failed poll
+  function load(silent = false) {
+    if (!silent) { setLoading(true); setError(""); }
+    fetch("/api/gps", { cache: "no-store" })
       .then((r) => r.json())
-      .then((d) => (d.error ? setError(d.error) : setRows(d)))
-      .catch(() => setError("Failed to fetch GPS data."))
-      .finally(() => setLoading(false));
+      .then((d) => {
+        if (d.error) { if (!silent) setError(d.error); return; }
+        setError("");
+        setRows(d);
+        setUpdated(new Date());
+      })
+      .catch(() => { if (!silent) setError("Failed to fetch GPS data."); })
+      .finally(() => { if (!silent) setLoading(false); });
   }
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => load(true), 3000);
+    return () => clearInterval(t);
+  }, [live]);
 
   async function remove(id) {
     const all = id === "all";
@@ -48,12 +61,15 @@ export default function GpsTable() {
         .gps-table a { color: #a5b4fc; text-decoration: none; }
         .gps-table a:hover { text-decoration: underline; }
         .gps-mono { font-variant-numeric: tabular-nums; }
+        .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #475569; margin-right: 6px; }
+        .live-on .live-dot { background: #10b981; animation: pulse 1.5s infinite; }
+        .btn-live.live-on { border-color: rgba(16,185,129,0.4); color: #10b981; }
         .gps-x { background: none; border: 1px solid rgba(239,68,68,0.3); color: #f87171; border-radius: 8px; cursor: pointer; padding: 4px 8px; }
         .gps-x:disabled { opacity: 0.4; cursor: not-allowed; }
       `}</style>
       <div className="header">
-        <div className="badge">📍 GPS Module</div>
-        <h1 className="title">GPS Data</h1>
+        <div className="badge">📍 ESP32 GPS</div>
+        <h1 className="title">ESP32 GPS Data</h1>
         <p className="subtitle">Location readings sent by your IoT device</p>
       </div>
       <div className="gps-wrap">
@@ -70,7 +86,11 @@ export default function GpsTable() {
           <div className="card-header">
             <span className="card-title">🛰 Readings</span>
             <div className="header-actions">
-              <button className="btn-sm btn-refresh" onClick={load}>↻ Refresh</button>
+              {updated && <span className="stat-label" style={{ alignSelf: "center", margin: 0 }}>Updated {updated.toLocaleTimeString()}</span>}
+              <button className={`btn-sm btn-refresh btn-live${live ? " live-on" : ""}`} onClick={() => setLive((v) => !v)}>
+                <span className="live-dot" />{live ? "Live" : "Paused"}
+              </button>
+              <button className="btn-sm btn-refresh" onClick={() => load()}>↻ Refresh</button>
               {rows.length > 0 && (
                 <button className="btn-sm btn-delete-all" disabled={busy === "all"} onClick={() => remove("all")}>
                   {busy === "all" ? "Deleting..." : "🗑 Delete All"}

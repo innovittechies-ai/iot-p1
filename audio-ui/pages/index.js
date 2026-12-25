@@ -124,10 +124,10 @@ export default function Home() {
         .page {
           min-height: 100vh;
           background: radial-gradient(ellipse at 20% 20%, #1a1040 0%, #060818 50%, #0a0f2e 100%);
-          padding: 48px 16px 100px 216px;
+          padding: 48px 16px 100px 236px;
         }
         .sidebar {
-          position: fixed; top: 0; left: 0; bottom: 0; width: 200px; z-index: 10;
+          position: fixed; top: 0; left: 0; bottom: 0; width: 220px; z-index: 10;
           background: rgba(6,8,24,0.8); border-right: 1px solid rgba(255,255,255,0.07);
           backdrop-filter: blur(12px); padding: 24px 12px; display: flex; flex-direction: column; gap: 6px;
         }
@@ -286,7 +286,7 @@ export default function Home() {
       <nav className="sidebar">
         <div className="side-brand">IoT Dashboard</div>
         <button className={`side-tab${tab === "audio" ? " active" : ""}`} onClick={() => setTab("audio")}>🎙 Recordings</button>
-        <button className={`side-tab${tab === "gps" ? " active" : ""}`} onClick={() => setTab("gps")}>📍 GPS Data</button>
+        <button className={`side-tab${tab === "gps" ? " active" : ""}`} onClick={() => setTab("gps")}>📍 ESP32 GPS Data</button>
       </nav>
 
       <div className="page">
