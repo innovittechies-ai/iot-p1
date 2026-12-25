@@ -6,7 +6,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: "Missing env vars" });
 
   try {
-    // Do NOT encodeURIComponent here — Supabase expects the raw filename in the path
     const r = await fetch(
       `${SUPABASE_URL}/storage/v1/object/sign/${SUPABASE_BUCKET}/${filename}`,
       {
@@ -23,11 +22,15 @@ export default async function handler(req, res) {
     const data = await r.json();
     if (!r.ok) return res.status(r.status).json({ error: JSON.stringify(data) });
 
-    // Supabase v2 returns signedUrl (full URL), v1 returns signedURL (relative path)
+    // signedURL is a relative path like /object/sign/audio/filename?token=...
+    // must prepend SUPABASE_URL + /storage/v1
     const signed = data.signedUrl || data.signedURL;
-    if (!signed) return res.status(500).json({ error: "No signed URL returned", raw: data });
+    if (!signed) return res.status(500).json({ error: "No signed URL", raw: data });
 
-    const url = signed.startsWith("http") ? signed : `${SUPABASE_URL}${signed}`;
+    const url = signed.startsWith("http")
+      ? signed
+      : `${SUPABASE_URL}/storage/v1${signed}`;
+
     res.json({ url });
   } catch (e) {
     res.status(500).json({ error: e.message });

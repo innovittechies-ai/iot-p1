@@ -19,7 +19,7 @@ export default async function handler(req, res) {
     if (!r.ok) return res.status(r.status).json({ error: JSON.stringify(data) });
 
     const files = data
-      .filter((f) => f.name && f.name !== ".emptyFolderPlaceholder")
+      .filter((f) => f.name && !f.name.startsWith(".") && f.name.endsWith(".wav"))
       .map((f) => ({ name: f.name, size: f.metadata?.size ?? null, created_at: f.created_at ?? null }));
 
     res.json(files);
