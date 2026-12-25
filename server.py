@@ -29,7 +29,7 @@ SUPABASE_KEY = (
     or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 )
 BUCKET = os.environ.get("SUPABASE_BUCKET", "audio")
-GPS_TABLE = os.environ.get("SUPABASE_GPS_TABLE", "gps_data")
+GPS_TABLE = "gps_data"
 RATE = 16000
 GPS_FIELDS = ("device_id", "latitude", "longitude", "altitude", "speed",
               "heading", "satellites", "hdop", "fix", "recorded_at")

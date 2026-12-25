@@ -2,11 +2,12 @@
 // DELETE /api/gps            -> delete all rows
 // DELETE /api/gps?id=123     -> delete one row
 export default async function handler(req, res) {
-  const { SUPABASE_URL, SUPABASE_SECRET_KEY, SUPABASE_GPS_TABLE = "gps_data" } = process.env;
+  const GPS_TABLE = "gps_data";
+  const { SUPABASE_URL, SUPABASE_SECRET_KEY } = process.env;
   if (!SUPABASE_URL || !SUPABASE_SECRET_KEY)
     return res.status(500).json({ error: "Missing SUPABASE_URL or SUPABASE_SECRET_KEY env vars" });
 
-  const base = `${SUPABASE_URL.replace(/\/rest\/v1\/?$/, "")}/rest/v1/${SUPABASE_GPS_TABLE}`;
+  const base = `${SUPABASE_URL.replace(/\/rest\/v1\/?$/, "")}/rest/v1/${GPS_TABLE}`;
   const headers = { apikey: SUPABASE_SECRET_KEY, Authorization: `Bearer ${SUPABASE_SECRET_KEY}` };
 
   try {

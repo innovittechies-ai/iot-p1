@@ -12,7 +12,7 @@ Start the service with `python server.py`. Each POST request is wrapped as a mon
 
 ## GPS data
 
-Run `supabase_gps.sql` once in the Supabase SQL editor to create the `gps_data` table (optional env `SUPABASE_GPS_TABLE` to rename it; set it in the UI deployment too).
+Run `supabase_gps.sql` once in the Supabase SQL editor to create the `gps_data` table (the table name is fixed in code; no extra env var needed).
 
 `server.py` routes by path:
 
