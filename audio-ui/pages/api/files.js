@@ -8,7 +8,7 @@ export default async function handler(req, res) {
       Authorization: `Bearer ${SUPABASE_SECRET_KEY}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ limit: 100, offset: 0, sortBy: { column: "created_at", order: "desc" } }),
+    body: JSON.stringify({ prefix: "", limit: 100, offset: 0, sortBy: { column: "created_at", order: "desc" } }),
   });
 
   if (!r.ok) return res.status(r.status).json({ error: await r.text() });
