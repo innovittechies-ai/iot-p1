@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import GpsTable from "../components/GpsTable";
+import CameraGallery from "../components/CameraGallery";
 
 export default function Home() {
   const [files, setFiles] = useState([]);
@@ -287,10 +288,11 @@ export default function Home() {
         <div className="side-brand">IoT Dashboard</div>
         <button className={`side-tab${tab === "audio" ? " active" : ""}`} onClick={() => setTab("audio")}>🎙 Recordings</button>
         <button className={`side-tab${tab === "gps" ? " active" : ""}`} onClick={() => setTab("gps")}>📍 ESP32 GPS Data</button>
+        <button className={`side-tab${tab === "cam" ? " active" : ""}`} onClick={() => setTab("cam")}>📷 ESP32 Camera</button>
       </nav>
 
       <div className="page">
-        {tab === "gps" ? <GpsTable /> : <>
+        {tab === "gps" ? <GpsTable /> : tab === "cam" ? <CameraGallery /> : <>
         <div className="header">
           <div className="badge">🎙 ESP32 Recorder</div>
           <h1 className="title">Audio Recordings</h1>
