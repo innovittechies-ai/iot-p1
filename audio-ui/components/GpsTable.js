@@ -1,0 +1,120 @@
+import { useEffect, useState } from "react";
+
+const fmt = (v, d = 2) => (v === null || v === undefined ? "—" : Number(v).toFixed(d));
+
+export default function GpsTable() {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+
+  function load() {
+    setLoading(true);
+    setError("");
+    fetch("/api/gps")
+      .then((r) => r.json())
+      .then((d) => (d.error ? setError(d.error) : setRows(d)))
+      .catch(() => setError("Failed to fetch GPS data."))
+      .finally(() => setLoading(false));
+  }
+  useEffect(() => { load(); }, []);
+
+  async function remove(id) {
+    const all = id === "all";
+    if (!confirm(all ? `Delete ALL ${rows.length} GPS rows?` : "Delete this row?")) return;
+    setBusy(String(id));
+    try {
+      const r = await fetch(all ? "/api/gps" : `/api/gps?id=${id}`, { method: "DELETE" });
+      const d = await r.json();
+      if (!r.ok || d.error) throw new Error(d.error);
+      setRows((p) => (all ? [] : p.filter((x) => x.id !== id)));
+    } catch (e) {
+      alert("Delete failed: " + e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const latest = rows[0];
+  return (
+    <>
+      <style>{`
+        .gps-wrap { max-width: 1100px; margin: 0 auto; }
+        .gps-scroll { overflow-x: auto; }
+        .gps-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .gps-table th { color: #475569; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; text-align: left; padding: 12px 16px; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,0.06); }
+        .gps-table td { color: #e2e8f0; padding: 12px 16px; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,0.04); }
+        .gps-table tr:hover td { background: rgba(255,255,255,0.025); }
+        .gps-table a { color: #a5b4fc; text-decoration: none; }
+        .gps-table a:hover { text-decoration: underline; }
+        .gps-mono { font-variant-numeric: tabular-nums; }
+        .gps-x { background: none; border: 1px solid rgba(239,68,68,0.3); color: #f87171; border-radius: 8px; cursor: pointer; padding: 4px 8px; }
+        .gps-x:disabled { opacity: 0.4; cursor: not-allowed; }
+      `}</style>
+      <div className="header">
+        <div className="badge">📍 GPS Module</div>
+        <h1 className="title">GPS Data</h1>
+        <p className="subtitle">Location readings sent by your IoT device</p>
+      </div>
+      <div className="gps-wrap">
+        {!loading && !error && rows.length > 0 && (
+          <div className="stats-row">
+            <div className="stat"><div className="stat-label">Readings</div><div className="stat-value">{rows.length}</div></div>
+            <div className="stat"><div className="stat-label">Last Position</div>
+              <div className="stat-value" style={{ fontSize: 15, paddingTop: 3 }}>{fmt(latest.latitude, 5)}, {fmt(latest.longitude, 5)}</div></div>
+            <div className="stat"><div className="stat-label">Last Update</div>
+              <div className="stat-value" style={{ fontSize: 15, paddingTop: 3 }}>{new Date(latest.created_at).toLocaleString()}</div></div>
+          </div>
+        )}
+        <div className="card">
+          <div className="card-header">
+            <span className="card-title">🛰 Readings</span>
+            <div className="header-actions">
+              <button className="btn-sm btn-refresh" onClick={load}>↻ Refresh</button>
+              {rows.length > 0 && (
+                <button className="btn-sm btn-delete-all" disabled={busy === "all"} onClick={() => remove("all")}>
+                  {busy === "all" ? "Deleting..." : "🗑 Delete All"}
+                </button>
+              )}
+            </div>
+          </div>
+          {loading && <div className="loading"><div className="spinner" /><div className="loading-text">Fetching GPS data...</div></div>}
+          {!loading && error && <div className="err">⚠️ {error}</div>}
+          {!loading && !error && rows.length === 0 && (
+            <div className="empty">
+              <div className="empty-icon">📍</div>
+              <div className="empty-text">No GPS data yet</div>
+              <div className="empty-sub">Rows appear here once the device POSTs to /gps</div>
+            </div>
+          )}
+          {!loading && !error && rows.length > 0 && (
+            <div className="gps-scroll">
+              <table className="gps-table">
+                <thead>
+                  <tr><th>Received</th><th>Device</th><th>Latitude</th><th>Longitude</th><th>Alt (m)</th><th>Speed</th><th>Heading</th><th>Sats</th><th>HDOP</th><th>Map</th><th /></tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id}>
+                      <td>{new Date(r.created_at).toLocaleString()}</td>
+                      <td>{r.device_id}</td>
+                      <td className="gps-mono">{fmt(r.latitude, 6)}</td>
+                      <td className="gps-mono">{fmt(r.longitude, 6)}</td>
+                      <td className="gps-mono">{fmt(r.altitude, 1)}</td>
+                      <td className="gps-mono">{fmt(r.speed, 1)}</td>
+                      <td className="gps-mono">{fmt(r.heading, 0)}</td>
+                      <td>{r.satellites ?? "—"}</td>
+                      <td className="gps-mono">{fmt(r.hdop, 1)}</td>
+                      <td><a href={`https://www.google.com/maps?q=${r.latitude},${r.longitude}`} target="_blank" rel="noreferrer">Open ↗</a></td>
+                      <td><button className="gps-x" disabled={busy === String(r.id)} onClick={() => remove(r.id)}>🗑</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

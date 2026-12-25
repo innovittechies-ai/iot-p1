@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import GpsTable from "../components/GpsTable";
 
 export default function Home() {
   const [files, setFiles] = useState([]);
@@ -8,6 +9,7 @@ export default function Home() {
   const [deleting, setDeleting] = useState("");
   const [deletingAll, setDeletingAll] = useState(false);
   const [playing, setPlaying] = useState("");
+  const [tab, setTab] = useState("audio");
   const audioRef = useRef(null);
 
   function loadFiles() {
@@ -122,7 +124,24 @@ export default function Home() {
         .page {
           min-height: 100vh;
           background: radial-gradient(ellipse at 20% 20%, #1a1040 0%, #060818 50%, #0a0f2e 100%);
-          padding: 48px 16px 100px;
+          padding: 48px 16px 100px 216px;
+        }
+        .sidebar {
+          position: fixed; top: 0; left: 0; bottom: 0; width: 200px; z-index: 10;
+          background: rgba(6,8,24,0.8); border-right: 1px solid rgba(255,255,255,0.07);
+          backdrop-filter: blur(12px); padding: 24px 12px; display: flex; flex-direction: column; gap: 6px;
+        }
+        .side-brand { color: #a5b4fc; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; padding: 0 12px 16px; }
+        .side-tab {
+          background: none; border: 1px solid transparent; border-radius: 10px; padding: 10px 12px;
+          color: #64748b; font: 600 14px 'Inter', sans-serif; text-align: left; cursor: pointer; transition: all 0.2s;
+        }
+        .side-tab:hover { color: #e2e8f0; background: rgba(255,255,255,0.04); }
+        .side-tab.active { color: #e0e7ff; background: rgba(99,102,241,0.15); border-color: rgba(99,102,241,0.3); }
+        @media (max-width: 700px) {
+          .page { padding: 72px 16px 100px; }
+          .sidebar { bottom: auto; width: 100%; flex-direction: row; padding: 12px; border-right: none; border-bottom: 1px solid rgba(255,255,255,0.07); }
+          .side-brand { display: none; }
         }
         .header { text-align: center; margin-bottom: 48px; }
         .badge {
@@ -264,7 +283,14 @@ export default function Home() {
         .stop-hint { color: #475569; font-size: 11px; flex-shrink: 0; }
       `}</style>
 
+      <nav className="sidebar">
+        <div className="side-brand">IoT Dashboard</div>
+        <button className={`side-tab${tab === "audio" ? " active" : ""}`} onClick={() => setTab("audio")}>🎙 Recordings</button>
+        <button className={`side-tab${tab === "gps" ? " active" : ""}`} onClick={() => setTab("gps")}>📍 GPS Data</button>
+      </nav>
+
       <div className="page">
+        {tab === "gps" ? <GpsTable /> : <>
         <div className="header">
           <div className="badge">🎙 ESP32 Recorder</div>
           <h1 className="title">Audio Recordings</h1>
@@ -372,9 +398,10 @@ export default function Home() {
             ))}
           </div>
         </div>
+        </>}
       </div>
 
-      {playing && (
+      {tab === "audio" && playing && (
         <div className="now-playing" onClick={() => handlePlay(playing)} title="Click to stop">
           <div className="eq"><span /><span /><span /><span /></div>
           <span className="now-playing-name">{playing}</span>
