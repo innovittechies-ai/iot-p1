@@ -5,6 +5,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [downloading, setDownloading] = useState("");
+  const [deleting, setDeleting] = useState("");
   const [playing, setPlaying] = useState(null);
   const [audio, setAudio] = useState(null);
 
@@ -38,6 +39,21 @@ export default function Home() {
       alert("Download failed: " + e.message);
     } finally {
       setDownloading("");
+    }
+  }
+
+  async function handleDelete(name) {
+    if (!confirm(`Delete ${name}?`)) return;
+    setDeleting(name);
+    try {
+      const r = await fetch(`/api/delete/${encodeURIComponent(name)}`, { method: "DELETE" });
+      const data = await r.json();
+      if (data.error) return alert("Delete failed: " + data.error);
+      setFiles((prev) => prev.filter((f) => f.name !== name));
+    } catch (e) {
+      alert("Delete failed: " + e.message);
+    } finally {
+      setDeleting("");
     }
   }
 
@@ -267,6 +283,23 @@ export default function Home() {
         .btn-download:hover { background: rgba(99,102,241,0.2); border-color: #6366f1; color: #e0e7ff; }
         .btn-download:disabled { opacity: 0.5; cursor: not-allowed; }
 
+        .btn-delete {
+          width: 36px;
+          height: 36px;
+          border-radius: 10px;
+          border: 1px solid rgba(239,68,68,0.3);
+          background: rgba(239,68,68,0.1);
+          color: #f87171;
+          font-size: 15px;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          transition: all 0.2s;
+        }
+        .btn-delete:hover { background: rgba(239,68,68,0.25); border-color: #ef4444; }
+        .btn-delete:disabled { opacity: 0.4; cursor: not-allowed; }
+
         .empty {
           text-align: center;
           padding: 64px 24px;
@@ -421,7 +454,15 @@ export default function Home() {
                     disabled={downloading === f.name}
                     onClick={() => handleDownload(f.name)}
                   >
-                    {downloading === f.name ? "⏳ Downloading..." : "⬇ Download"}
+                    {downloading === f.name ? "⏳..." : "⬇ Download"}
+                  </button>
+                  <button
+                    className="btn-delete"
+                    disabled={deleting === f.name}
+                    onClick={() => handleDelete(f.name)}
+                    title="Delete"
+                  >
+                    {deleting === f.name ? "⏳" : "🗑"}
                   </button>
                 </div>
               </div>
