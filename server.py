@@ -1,7 +1,7 @@
 """
 ESP32 devices -> Supabase
   POST /upload  raw audio (16 kHz, 16-bit, mono PCM) -> WAV in Storage bucket "audio"
-  POST /gps     JSON GPS reading                      -> row in table "gps_data"
+  POST /gps     JSON GPS reading (alias: /api/data)                     -> row in table "gps_data"
                 (create the table with supabase_gps.sql)
 
 Render environment variables:
@@ -133,7 +133,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0].rstrip("/")
+        if path == "/api/data":      # path the GPS firmware already uses
+            path = "/gps"
         if path not in ("/upload", "/gps"):
+            print(f"Unknown route: POST {self.path}", flush=True)
             self.reply(404, "Use POST /upload (audio) or POST /gps (GPS JSON)")
             return
         try:
@@ -145,6 +148,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 row = parse_gps(body)
             except ValueError as exc:
+                print(f"GPS rejected ({exc}): {body[:300]!r}", flush=True)
                 self.reply(400, str(exc))
                 return
             threading.Thread(target=save_gps, args=(row,), daemon=True).start()
